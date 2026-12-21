@@ -92,9 +92,9 @@ def health():
     return jsonify({"status": "ok"}), 200
 
 
-
 def stream_audio(text):
     BASE_URL = "https://global.api.murf.ai/v1/speech/stream"
+
     payload = {
         "text": text,
         "voiceId": "en-US-natalie",
@@ -108,15 +108,30 @@ def stream_audio(text):
         "Content-Type": "application/json",
         "api-key": MURF_API_KEY
     }
-    response = requests.post(
-        BASE_URL,
-        headers=headers,
-        data=json.dumps(payload),
-        stream=True
-    )
-    for chunk in response.iter_content(chunk_size=4096):
-        if chunk:
-            yield base64.b64encode(chunk).decode("utf-8") + "\n"
+
+    try:
+        response = requests.post(
+            BASE_URL,
+            headers=headers,
+            json=payload,
+            stream=True,
+            timeout=60
+        )
+
+        print("Murf Status Code:", response.status_code)
+        print("Murf Content Type:", response.headers.get("Content-Type"))
+
+        if response.status_code != 200:
+            print("Murf Error:", response.text)
+            return
+
+        for chunk in response.iter_content(chunk_size=4096):
+            if chunk:
+                yield base64.b64encode(chunk).decode("utf-8") + "\n"
+
+    except Exception as e:
+        print("Murf Audio Error:", str(e))
+
 
 
 
