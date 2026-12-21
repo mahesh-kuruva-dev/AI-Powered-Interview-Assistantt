@@ -70,7 +70,16 @@ FEEDBACK_PROMPT = """Based on our complete interview conversation, provide detai
     Be specific - reference ACTUAL things they said during the interview."""
 
 
+
 app = Flask(__name__)
+
+CORS(
+    app,
+    origins=["https://ai-powered-interview-assistant-1-f2sn.onrender.com"],
+    supports_credentials=True,
+    expose_headers=["X-Question-Number", "X-Interview-Complete"]
+)
+
 @app.route("/", methods=["GET"])
 def home():
     return jsonify({
@@ -78,8 +87,10 @@ def home():
         "message": "AI Interview Assistant Backend is Running!"
     }), 200
 
-    
-CORS(app, expose_headers=['X-Question-Number', 'X-Interview-Complete'])
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok"}), 200
+
 
 
 def stream_audio(text):
@@ -209,37 +220,49 @@ Be conversational but CONCISE. Only reference what they truly said."""
 
 @app.route("/get-feedback", methods=["POST"])
 def get_feedback():
-    """Generate detailed interview feedback"""
-    config = {"configurable": {"thread_id": thread_id}}
-    if question_count >= 5:
+    global agent, question_count
 
+    if question_count < 5:
+        return jsonify({
+            "success": False,
+            "message": "Interview is not completed yet"
+        }), 400
+
+    config = {"configurable": {"thread_id": thread_id}}
+
+    try:
         response = agent.invoke({
             "messages": [{
                 "role": "user",
-                "content": """
-                That was the 5th question.
-                Briefly acknowledge the candidate's ACTUAL answer
-                and let them know the interview is complete.
-                Keep it SHORT.
-                """
+                "content": FEEDBACK_PROMPT
             }]
         }, config=config)
 
-        closing_message = response["messages"][-1].text
+        feedback_text = response["messages"][-1].text
 
-        print(f"\n[Closing] {closing_message}")
+        import re
+        match = re.search(r'\{.*\}', feedback_text, re.DOTALL)
 
-        # Mark interview as completed
-        interview_completed = True
+        if not match:
+            return jsonify({
+                "success": False,
+                "message": "Feedback format is invalid"
+            }), 500
 
-        # Send closing audio with completion header
-        return Response(
-            stream_audio(closing_message),
-            mimetype='text/plain',
-            headers={
-                'X-Interview-Complete': 'true'
-            }
-        )
+        feedback = json.loads(match.group())
+
+        return jsonify({
+            "success": True,
+            "feedback": feedback
+        }), 200
+
+    except Exception as e:
+        print("Feedback Error:", str(e))
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
