@@ -203,35 +203,35 @@ Be conversational but CONCISE. Only reference what they truly said."""
 def get_feedback():
     """Generate detailed interview feedback"""
     config = {"configurable": {"thread_id": thread_id}}
-   if question_count >= 5:
+    if question_count >= 5:
 
-    response = agent.invoke({
-        "messages": [{
-            "role": "user",
-            "content": """
-            That was the 5th question.
-            Briefly acknowledge the candidate's ACTUAL answer
-            and let them know the interview is complete.
-            Keep it SHORT.
-            """
-        }]
-    }, config=config)
+        response = agent.invoke({
+            "messages": [{
+                "role": "user",
+                "content": """
+                That was the 5th question.
+                Briefly acknowledge the candidate's ACTUAL answer
+                and let them know the interview is complete.
+                Keep it SHORT.
+                """
+            }]
+        }, config=config)
 
-    closing_message = response["messages"][-1].text
+        closing_message = response["messages"][-1].text
 
-    print(f"\n[Closing] {closing_message}")
+        print(f"\n[Closing] {closing_message}")
 
-    # Mark interview as completed
-    interview_completed = True
+        # Mark interview as completed
+        interview_completed = True
 
-    # Send closing audio with completion header
-    return Response(
-        stream_audio(closing_message),
-        mimetype='text/plain',
-        headers={
-            'X-Interview-Complete': 'true'
-        }
-    )
+        # Send closing audio with completion header
+        return Response(
+            stream_audio(closing_message),
+            mimetype='text/plain',
+            headers={
+                'X-Interview-Complete': 'true'
+            }
+        )
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
