@@ -71,6 +71,14 @@ FEEDBACK_PROMPT = """Based on our complete interview conversation, provide detai
 
 
 app = Flask(__name__)
+@app.route("/", methods=["GET"])
+def home():
+    return jsonify({
+        "success": True,
+        "message": "AI Interview Assistant Backend is Running!"
+    }), 200
+
+    
 CORS(app, expose_headers=['X-Question-Number', 'X-Interview-Complete'])
 
 
