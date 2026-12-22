@@ -181,7 +181,7 @@ function handleAudioStream(response, onComplete) {
     .catch((error) => {
         console.error("Audio playback failed:", error);
     });
-    
+
     mediaSource.addEventListener("sourceopen", () => {
         sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
         isSourceBufferReady = true;
@@ -299,7 +299,7 @@ function stopRecording() {
 
 // ========== API FUNCTIONS ==========
 
-const startInterviewApiUrl = "http://127.0.0.1:5000/start-interview";
+const startInterviewApiUrl = "https://ai-powered-interview-assistantt.onrender.com/start-interview";
 
 
 async function startInterview() {
@@ -334,7 +334,7 @@ async function startInterview() {
     }
 }
 
-const submitAnswerApiUrl = "http://127.0.0.1:5000/submit-answer";
+const submitAnswerApiUrl = "https://ai-powered-interview-assistantt.onrender.com/submit-answer";
 
 
 async function submitAnswer() {
@@ -407,7 +407,7 @@ async function endInterview() {
     await getFeedback();
 }
 
-const getFeedbackApiUrl = "http://127.0.0.1:5000/get-feedback";
+const getFeedbackApiUrl = "https://ai-powered-interview-assistantt.onrender.com/get-feedback";
 
 async function getFeedback() {
     showFeedbackSection();
