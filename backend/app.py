@@ -2,6 +2,7 @@
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 from dotenv import load_dotenv
+
 from langchain.chat_models import init_chat_model
 from langgraph.checkpoint.memory import InMemorySaver
 from langchain.agents import create_agent
@@ -12,6 +13,9 @@ import requests
 import tempfile
 import json
 import re
+
+
+# ==================== ENVIRONMENT VARIABLES ====================
 
 load_dotenv()
 
@@ -31,6 +35,8 @@ if not ASSEMBLYAI_API_KEY:
 aai.settings.api_key = ASSEMBLYAI_API_KEY
 
 
+# ==================== FLASK APP ====================
+
 app = Flask(__name__)
 
 CORS(
@@ -46,6 +52,7 @@ CORS(
 )
 
 
+# ==================== AI MODEL ====================
 
 model = init_chat_model(
     "google_genai:gemini-2.5-flash",
@@ -53,14 +60,20 @@ model = init_chat_model(
 )
 
 
+# ==================== INTERVIEW STATE ====================
+
 checkpointer = InMemorySaver()
 
 agent = None
 
 question_count = 0
+
 current_subject = ""
+
 thread_id = "interview_session"
 
+
+# ==================== PROMPTS ====================
 
 INTERVIEW_PROMPT = """
 You are Natalie, a friendly and conversational interviewer
@@ -81,7 +94,6 @@ Never make up or assume answers.
 """
 
 
-
 FEEDBACK_PROMPT = """
 Based on our complete interview conversation,
 provide detailed feedback as JSON only:
@@ -98,10 +110,11 @@ Do not invent candidate responses.
 """
 
 
-
+# ==================== BASIC ROUTES ====================
 
 @app.route("/", methods=["GET"])
 def home():
+
     return jsonify({
         "success": True,
         "message": "AI Interview Assistant Backend is Running!"
@@ -110,14 +123,60 @@ def home():
 
 @app.route("/health", methods=["GET"])
 def health():
+
     return jsonify({
         "status": "ok"
     }), 200
 
 
+# ==================== EXTRACT AI RESPONSE TEXT ====================
+
+def extract_text(message):
+
+    content = getattr(message, "content", message)
+
+    if isinstance(content, str):
+        return content.strip()
+
+    if isinstance(content, list):
+
+        parts = []
+
+        for item in content:
+
+            if isinstance(item, str):
+
+                parts.append(item)
+
+            elif isinstance(item, dict):
+
+                text = item.get("text")
+
+                if isinstance(text, str):
+                    parts.append(text)
+
+            else:
+
+                text = getattr(item, "text", None)
+
+                if isinstance(text, str):
+                    parts.append(text)
+
+        return "\n".join(parts).strip()
+
+    if isinstance(content, dict):
+
+        return str(content.get("text", "")).strip()
+
+    return str(content).strip()
+
+
+# ==================== MURF TEXT TO SPEECH ====================
+
 def stream_audio(text):
 
-    if not text or not text.strip():
+    if not isinstance(text, str) or not text.strip():
+
         return jsonify({
             "success": False,
             "error": "No text provided for audio generation"
@@ -155,8 +214,15 @@ def stream_audio(text):
 
             error_message = murf_response.text
 
-            print("Murf Status Code:", murf_response.status_code)
-            print("Murf Error:", error_message)
+            print(
+                "Murf Status Code:",
+                murf_response.status_code
+            )
+
+            print(
+                "Murf Error:",
+                error_message
+            )
 
             murf_response.close()
 
@@ -167,18 +233,25 @@ def stream_audio(text):
             }), murf_response.status_code
 
         print("Murf audio generated successfully!")
-        print("Murf Region:", murf_response.headers.get("X-Murf-Region"))
+
+        print(
+            "Murf Region:",
+            murf_response.headers.get("X-Murf-Region")
+        )
 
         def generate_audio():
 
             try:
+
                 for chunk in murf_response.iter_content(
                     chunk_size=4096
                 ):
+
                     if chunk:
                         yield chunk
 
             finally:
+
                 murf_response.close()
 
         return Response(
@@ -186,7 +259,8 @@ def stream_audio(text):
             mimetype="audio/mpeg",
             headers={
                 "Cache-Control": "no-cache",
-                "Content-Disposition": "inline; filename=interview.mp3"
+                "Content-Disposition":
+                    "inline; filename=interview.mp3"
             }
         )
 
@@ -200,6 +274,8 @@ def stream_audio(text):
         }), 500
 
 
+# ==================== ASSEMBLYAI SPEECH TO TEXT ====================
+
 def speech_to_text(audio_path):
 
     try:
@@ -207,7 +283,10 @@ def speech_to_text(audio_path):
         transcriber = aai.Transcriber()
 
         config = aai.TranscriptionConfig(
-            speech_models=["universal-3-pro", "universal-2"],
+            speech_models=[
+                "universal-3-pro",
+                "universal-2"
+            ],
             language_detection=True,
             speaker_labels=True
         )
@@ -218,6 +297,7 @@ def speech_to_text(audio_path):
         )
 
         if transcript.status == aai.TranscriptStatus.error:
+
             raise Exception(transcript.error)
 
         return transcript.text if transcript.text else ""
@@ -225,9 +305,11 @@ def speech_to_text(audio_path):
     except Exception as e:
 
         print("AssemblyAI Error:", str(e))
+
         raise
 
 
+# ==================== START INTERVIEW ====================
 
 @app.route("/start-interview", methods=["POST"])
 def start_interview():
@@ -241,11 +323,25 @@ def start_interview():
 
         data = request.get_json(silent=True) or {}
 
-        current_subject = data.get("subject", "Python")
+        current_subject = data.get(
+            "subject",
+            "Python"
+        )
+
+        if not isinstance(current_subject, str):
+            return jsonify({
+                "success": False,
+                "error": "Invalid interview subject"
+            }), 400
+
+        current_subject = current_subject.strip()
+
+        if not current_subject:
+            current_subject = "Python"
 
         question_count = 1
 
-        # Create fresh memory for each interview
+        # Create fresh memory for the interview
         checkpointer = InMemorySaver()
 
         agent = create_agent(
@@ -284,9 +380,13 @@ def start_interview():
             config=config
         )
 
-        question = result["messages"][-1].content
+        question = extract_text(
+            result["messages"][-1]
+        )
 
-        print(f"\n[Question {question_count}] {question}")
+        print(
+            f"\n[Question {question_count}] {question}"
+        )
 
         audio_response = stream_audio(question)
 
@@ -307,6 +407,8 @@ def start_interview():
         }), 500
 
 
+# ==================== SUBMIT ANSWER ====================
+
 @app.route("/submit-answer", methods=["POST"])
 def submit_answer():
 
@@ -314,12 +416,21 @@ def submit_answer():
     global agent
 
     if agent is None:
+
         return jsonify({
             "success": False,
             "error": "Please start an interview first"
         }), 400
 
+    if question_count < 1 or question_count > 5:
+
+        return jsonify({
+            "success": False,
+            "error": "Invalid interview state"
+        }), 400
+
     if "audio" not in request.files:
+
         return jsonify({
             "success": False,
             "error": "Audio file is missing"
@@ -337,6 +448,7 @@ def submit_answer():
         ) as temp_file:
 
             temp_path = temp_file.name
+
             audio_file.save(temp_path)
 
         # Convert candidate speech into text
@@ -346,11 +458,16 @@ def submit_answer():
 
             answer = "[Candidate provided a verbal response]"
 
-        print(f"\n[Answer {question_count}] {answer}")
+        print(
+            f"\n[Answer {question_count}] {answer}"
+        )
 
     except Exception as e:
 
-        print("Speech Processing Error:", str(e))
+        print(
+            "Speech Processing Error:",
+            str(e)
+        )
 
         return jsonify({
             "success": False,
@@ -383,7 +500,7 @@ def submit_answer():
             config=config
         )
 
-
+        # Complete after the fifth answer
         if question_count >= 5:
 
             result = agent.invoke(
@@ -402,21 +519,29 @@ def submit_answer():
                 config=config
             )
 
-            closing_message = result["messages"][-1].content
+            closing_message = extract_text(
+                result["messages"][-1]
+            )
 
-            print("\n[Closing]", closing_message)
+            print(
+                "\n[Closing]",
+                closing_message
+            )
 
-            audio_response = stream_audio(closing_message)
+            audio_response = stream_audio(
+                closing_message
+            )
 
             if isinstance(audio_response, tuple):
                 return audio_response
 
-            audio_response.headers["X-Interview-Complete"] = "true"
+            audio_response.headers[
+                "X-Interview-Complete"
+            ] = "true"
 
             return audio_response
 
-      
-
+        # Move to next question
         question_count += 1
 
         prompt = f"""
@@ -448,24 +573,31 @@ Be conversational and concise.
             config=config
         )
 
-        question = result["messages"][-1].content
+        question = extract_text(
+            result["messages"][-1]
+        )
 
-        print(f"\n[Question {question_count}] {question}")
+        print(
+            f"\n[Question {question_count}] {question}"
+        )
 
         audio_response = stream_audio(question)
 
         if isinstance(audio_response, tuple):
             return audio_response
 
-        audio_response.headers["X-Question-Number"] = str(
-            question_count
-        )
+        audio_response.headers[
+            "X-Question-Number"
+        ] = str(question_count)
 
         return audio_response
 
     except Exception as e:
 
-        print("Submit Answer Error:", str(e))
+        print(
+            "Submit Answer Error:",
+            str(e)
+        )
 
         return jsonify({
             "success": False,
@@ -473,7 +605,7 @@ Be conversational and concise.
         }), 500
 
 
-
+# ==================== GET FEEDBACK ====================
 
 @app.route("/get-feedback", methods=["POST"])
 def get_feedback():
@@ -508,7 +640,9 @@ def get_feedback():
             config=config
         )
 
-        feedback_text = result["messages"][-1].content
+        feedback_text = extract_text(
+            result["messages"][-1]
+        )
 
         match = re.search(
             r"\{.*\}",
@@ -524,7 +658,9 @@ def get_feedback():
                 "details": feedback_text
             }), 500
 
-        feedback = json.loads(match.group())
+        feedback = json.loads(
+            match.group()
+        )
 
         return jsonify({
             "success": True,
@@ -533,7 +669,10 @@ def get_feedback():
 
     except Exception as e:
 
-        print("Feedback Error:", str(e))
+        print(
+            "Feedback Error:",
+            str(e)
+        )
 
         return jsonify({
             "success": False,
@@ -541,11 +680,13 @@ def get_feedback():
         }), 500
 
 
-
+# ==================== RUN APP ====================
 
 if __name__ == "__main__":
 
-    port = int(os.environ.get("PORT", 5000))
+    port = int(
+        os.environ.get("PORT", 5000)
+    )
 
     app.run(
         host="0.0.0.0",
